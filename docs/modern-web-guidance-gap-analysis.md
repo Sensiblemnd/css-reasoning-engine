@@ -11,6 +11,10 @@ MWG released v1.0.2 (`2b4aa13`, 2026-11-23), which touched 46 files. Three chang
 
 Their anchor-positioning guides now use the same `@supports (position-anchor: …)` guard our rules require. They also date the anchor and `position-area` parts as Baseline since 2026-01-13 (Firefox 147), consistent with our split note that `position-anchor` arrived last. Their new `context-menu` guide still says "limited availability", so their own data disagrees between guides. Nothing else in the release affects CSS rules: popover-polyfill hiding, `h1` in modal dialogs, menu focus handling, security and WebMCP. `node tests/baseline-check.mjs` reported no drift on 2026-11-26.
 
+## Baseline update: 2026-12-22
+
+The tables below keep their original dates. Since then, `popover="hint"` and `<dialog closedby>` reached Baseline (Safari 27.3, 2026-12-14), so our rules now treat them as Emerging, not Experimental. Invoker commands passed 12 months and are Stable. This was a Baseline check only; MWG itself was not compared again.
+
 ## Summary
 
 Modern Web Guidance (MWG) is a broad web-platform skill: about 205 guides, from the Chrome, Edge, Firefox and MDN teams. These skills are a narrower CSS rule system with three roles and a linter. The two overlap less than expected. Of the 340 distinct CSS features used in MWG's code examples, these skills already covered 222. Most of the other 118 are basic properties or examples written with physical properties; only a few clusters were real gaps.

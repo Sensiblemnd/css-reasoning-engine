@@ -35,7 +35,7 @@ Required order:
    node tests/lint.mjs <files>
    ```
 
-   Treat its output as a floor, not a verdict. It covers 28 deterministic rules with near-zero false positives; it does not check profile compliance, token semantics, `@scope` suitability, component boundaries, or contrast. A clean run means the mechanical rules pass, nothing more — continue to step 5 regardless. Never report a linter finding without confirming it is valid for the resolved profile, and never suppress your own finding because the linter missed it.
+   Treat its output as a floor, not a verdict. It covers 29 deterministic rules with near-zero false positives; it does not check profile compliance, token semantics, `@scope` suitability, component boundaries, or contrast. A clean run means the mechanical rules pass, nothing more — continue to step 5 regardless. Never report a linter finding without confirming it is valid for the resolved profile, and never suppress your own finding because the linter missed it.
 5. Audit the four categories below.
 6. Emit findings in the Required output format, ordered by severity.
 
@@ -77,7 +77,9 @@ Check for:
 - `::-webkit-scrollbar` styling on `modern`/`evergreen` where `scrollbar-width`/`scrollbar-color` apply; `scrollbar-width: none` on content that must be scrolled with no visible alternative controls; `@supports selector(::-webkit-scrollbar)` (or `not selector(...)`) used to pick between the two, which Firefox 156+ defeats
 - Spring/bounce easing faked with extra keyframe stops or a JS spring library where a `linear()` easing token would do
 - Ticking or column-aligned numbers (timers, counters, table prices) without `font-variant-numeric: tabular-nums`; link underlines faked with `border-bottom` or background gradients
-- An Experimental feature copied from demo content (`random()`, `text-fit`, `background-clip: border-area`, typed `attr()`, unprefixed `line-clamp`) without an explicit project opt-in
+- An Experimental feature copied from demo content (`text-fit`, unprefixed `line-clamp`) without an explicit project opt-in
+- `random()`, `background-clip: border-area` or typed `attr()` (Emerging since 2026-12) with no `@supports` guard on `evergreen`, or used at all on `enterprise`/`legacy`
+- `timeline-scope` declared on the animated element instead of an ancestor containing both it and the timeline's source — severity `high`, the animation silently has no timeline
 - Repetitive selectors that nesting, `:is()`, or `:where()` would collapse
 - Breakpoint chains that `clamp()` replaces
 - Sass syntax remnants in native CSS
@@ -90,7 +92,7 @@ Check for:
 - A JS scroll listener driving a decorative scroll-linked animation (progress bar, reveal-on-scroll, parallax) every frame, **only** on `modern`/`evergreen`, where scroll-driven animations (Emerging) replace it. Do not report it on `enterprise`/`legacy`. Do not report a listener that toggles sticky/snapped state classes unless the project has opted into `@container scroll-state()`, which is Experimental and Chromium only. Reporting either one is a false finding
 - Scroll-driven animations or anchor positioning emitted with no `@supports` guard on `evergreen`, emitted at all on `enterprise`/`legacy`, or guarded on the wrong property (`anchor-name` instead of `position-anchor`) — a guard that passes where the feature does not work is worse than none
 - A scroll-driven animation whose base rule holds the `from` state (e.g. `opacity: 0` waiting for a reveal) — content stays hidden in every engine without `animation-timeline`, guarded or not
-- `@scope` wrapped in `@supports at-rule(@scope)` — `at-rule()` is not Baseline, so the guard drops the block in engines that support `@scope`
+- `@scope` wrapped in `@supports at-rule(@scope)` — `at-rule()` is newer than `@scope`, so the guard drops the block in engines that support `@scope`
 - `::details-content` (or any disclosure) animating `block-size`/`height` — a layout-property animation that also cannot reach `auto` without Experimental `interpolate-size`. A JS height-animation hack on `<details>` is **not** a finding: no Stable CSS replaces it
 - A custom property transitioned or set in `@keyframes` with no `@property` registration — severity `high`, this is a silent functional bug (the transition does nothing) rather than a style issue. Also flag a registration missing `initial-value` for a non-`*` syntax, which is dropped silently and fails the same way
 - A JavaScript positioning library for an anchored overlay on a profile where `anchor_positioning` is `true`/`optional`
@@ -105,7 +107,9 @@ Check for:
 
 Check for:
 - Missing or removed `:focus-visible` handling, including `clip-path`/`mask` on a focusable element (cuts off its outline) that isn't lifted on focus, and `box-shadow`-only focus rings (removed in forced-colors mode)
-- `clip-path`/`mask` shrinking an interactive element's hit area below 24×24 CSS px
+- `clip-path` shrinking an interactive element's hit area below 24×24 CSS px, or `mask` hiding part of one that still takes clicks
+- `:invalid` gated only by `:not(:placeholder-shown)`, without `[placeholder]` — fields with no placeholder show as errors on page load
+- Script that waits for a popover or dialog exit transition to finish (`transitionend`, cleanup after closing) — the exit never runs in some engines, so the code never fires
 - Animations/transitions without `prefers-reduced-motion` guards
 - Contrast below WCAG AA; meaning encoded by color alone
 - Subtle borders/placeholders/dividers with no `prefers-contrast: more` strengthening
@@ -129,7 +133,7 @@ Check for:
 - Expensive selectors (universal descendants, chains > 3 compounds, unanchored `:has()`)
 - Layout-property animations and `transition: all`
 - Excessive animation surface (many simultaneous animated elements, `will-change` as default)
-- `transform`/`filter`/`will-change: transform` on an element with `position: fixed` descendants — the new containing block silently breaks the descendant's viewport-relative positioning
+- `transform`/`filter` (any value but `none`), `will-change: transform`, or layout/paint containment (`contain`, `content-visibility: auto`) on an element with `position: fixed` descendants — the new containing block silently breaks the descendant's viewport-relative positioning
 - Missing `contain` / `content-visibility` on large independent regions
 - Missing `scrollbar-gutter: stable` on containers that toggle between scrollable and non-scrollable, causing layout shift
 - `@font-face` with legacy sources (`eot`, `svg`, `truetype`/`opentype`, or `woff` outside `legacy`) — dead bytes for every engine in the profile — or missing `font-display`
@@ -168,7 +172,7 @@ Rules:
 # Anti-Noise Rules
 
 - Never flag code that is compliant for the resolved profile (e.g., a fallback the `legacy` profile requires).
-- Never demand Emerging or Experimental features; their absence is not a finding. Suggest Stable features only.
+- Never demand Emerging or Experimental features; their absence alone is not a finding. Suggest Stable features by default. Exception: where an item above names an Emerging replacement for a concrete problem (a JavaScript positioning library, a scroll listener driving a decorative animation, a hand-rolled donut scope, a token-driven modifier class), report the problem and suggest that replacement, but only on a profile where its capability is `true`, `optional` or `optional*`. Experimental features are never suggested.
 - Never flag a documented exception (comment at the use site) — verify the justification instead.
 - Never restate the same root cause as multiple findings; group repeated instances into one finding with all locations.
 - No findings → state explicitly that the CSS passes review for the resolved profile, and name the profile.

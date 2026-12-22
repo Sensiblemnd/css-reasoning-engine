@@ -295,7 +295,7 @@
     }
   }
 
-  .nav-toggle-input:focus-visible + .nav-toggle {
+  .nav-toggle-input:focus-visible + :where(.nav-toggle) {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
@@ -338,7 +338,7 @@
     }
   }
 
-  body:has(.nav-toggle-input:checked) .nav-toggle-icon {
+  :where(body):has(.nav-toggle-input:checked) :where(.nav-toggle-icon) {
     background: transparent;
 
     &::before {
@@ -462,7 +462,7 @@
       color: var(--color-on-accent);
       border-color: transparent;
 
-      &:hover {
+      &:where(:hover) {
         background: color-mix(in oklch, var(--color-accent), black 12%);
       }
     }

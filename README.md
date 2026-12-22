@@ -32,13 +32,16 @@ skills/
 └── css-refactor/SKILL.md
 tests/                             # zero-dependency linter for the rules
 ├── lint.mjs                       # rule engine + CLI
+├── claims.mjs                     # the rules' behavior claims, tested in Chromium and Firefox
 ├── baseline-check.mjs             # Baseline tables vs live webstatus.dev data
-├── run.sh                         # self-test, then gate repo stylesheets and skill examples
+├── run.sh                         # self-tests, stylesheets, skill examples, behavior claims
 ├── README.md
 ├── fixtures/                      # compliant.css + annotated violations.css
 └── benchmarks/                    # skill-judgment fixtures, not run by the suite
 docs/                              # static GitHub Pages site, no build step
-.github/workflows/lint.yml         # runs tests/run.sh on push and PR
+.github/workflows/
+├── lint.yml                       # runs tests/run.sh on push and PR
+└── scheduled.yml                  # weekly: live Baseline data and behavior claims
 ```
 
 Each SKILL.md is a lean core (philosophy, workflow, checklists) that references `../shared/references/` for topic rules.
@@ -48,13 +51,14 @@ Each SKILL.md is a lean core (philosophy, workflow, checklists) that references 
 The mechanically checkable subset of the rules is enforced by a zero-dependency linter, so the rules are executable and not just documentation:
 
 ```sh
-./tests/run.sh                    # self-test the linter, then gate docs/styles.css and skill examples
+./tests/run.sh                    # self-tests, docs/styles.css, skill examples, behavior claims
+node tests/claims.mjs             # what the rules say about CSS behavior, in Chromium and Firefox
 node tests/lint.mjs path/to.css   # lint any stylesheet
 node tests/lint.mjs --list-rules  # every rule and what it enforces
 node tests/baseline-check.mjs     # Baseline tables vs live webstatus.dev data (needs network)
 ```
 
-Requires Node; there is no `package.json` and no install step. It also runs in CI on every push and pull request ([.github/workflows/lint.yml](.github/workflows/lint.yml)).
+Requires Node; there is no `package.json` and no install step. The behavior claims also need Chrome or Chromium, and Firefox. A browser that isn't installed is skipped with a notice. The suite runs in CI on every push and pull request ([lint.yml](.github/workflows/lint.yml)), and a weekly job re-checks the claims and the live Baseline data ([scheduled.yml](.github/workflows/scheduled.yml)).
 
 A clean run is a floor, not a pass — judgment rules (token semantics, `@scope` suitability, contrast, profile compliance) stay with `css-reviewer`. See [tests/README.md](tests/README.md).
 

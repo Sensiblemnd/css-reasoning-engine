@@ -14,4 +14,8 @@ jobs:
         with:
           node-version: '22'
       # No install step: the linter is zero-dependency by design.
+      # REQUIRE_BROWSER: the behavior claims must run here in both Chrome and
+      # Firefox (preinstalled on ubuntu-latest), never be skipped.
       - run: ./tests/run.sh
+        env:
+          REQUIRE_BROWSER: '1'

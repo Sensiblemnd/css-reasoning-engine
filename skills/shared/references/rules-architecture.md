@@ -45,7 +45,7 @@ Rules:
 - Required: reset margins per element type with a zero-specificity list, never on `*`. Leave `dialog`, `[popover]`, and custom elements out of it.
 - `box-sizing: border-box` on `*, *::before, *::after` is the one allowed universal declaration. Accepted trade-off: it also overrides a component's `:host { box-sizing }`, but it never reaches inside a shadow tree, so a component that needs `content-box` sets it on an inner element.
 - Never put any other declaration on a page-wide `*` (`*`, `::before`, `:where(*)`, `html *`), in any layer: not `margin`, `padding`, `font`, `color`, `line-height`, or `border`. Scoped universals (`.stack > * + *`) are not resets and are unaffected.
-- Refactoring an existing `*` margin reset into the per-element list is not rendering-neutral. Every element outside the list that has a UA margin gets it back: `dialog` and `[popover]` (the intended fix), plus checkbox and radio inputs, `fieldset`, and any element the list leaves out. Before changing it, list the elements the page uses. Give each component that relied on the old zero margin an explicit `margin: 0` (a visually-hidden utility is the usual one), then report the change as medium risk.
+- Refactoring an existing `*` margin reset into the per-element list is not rendering-neutral. Every element outside the list that has a UA margin gets it back: `dialog` and `[popover]` (the intended fix), plus checkbox and radio inputs, `fieldset`, and any element the list leaves out. Before changing it, list the elements the page uses. Give each component that relied on the old zero margin an explicit `margin: 0` (a visually-hidden utility is the usual one). It is a `low`-risk change only when every such element is covered and the page has no `dialog` or `[popover]`; otherwise report it as a `follow-up`.
 
 ```css
 @layer reset {
@@ -217,15 +217,17 @@ Consuming components from page CSS:
     display: block;
     container-type: inline-size;
     --_card-surface: var(--card-surface, var(--color-surface));
+    --_card-opacity: 1;
+  }
+
+  :host(:state(busy)) {
+    --_card-opacity: 0.6; /* set on the host, so the selector stays at (0,2,0) */
   }
 
   .card-body {
     background: var(--_card-surface);
+    opacity: var(--_card-opacity);
     padding: var(--space-m);
-  }
-
-  :host(:state(busy)) .card-body {
-    opacity: 0.6;
   }
 }
 
@@ -245,7 +247,7 @@ Consuming components from page CSS:
 
 Priority: HIGH
 
-- Required: component selectors stay at specificity ≤ (0,2,0).
+- Required: component selectors stay at specificity ≤ (0,2,0). A pseudo-element's own (0,0,1) doesn't count toward the limit, because no selector can remove it. When a state pushes a selector over, wrap it in `:where()` (`.marquee:where(:hover, :focus-within) .marquee-track`).
 - Required: `:where()` for shared/base selector groups so they are trivially overridable.
 - Prohibited: ID selectors, `!important` (exception: `overrides` layer against third-party inline styles, with a comment), specificity hacks (`.card.card`).
 - ID exception: only where the platform keys behavior to the id itself — `:target` matches against the URL fragment, so `:has(#section:target)` has no class-based equivalent. Never for a hook that could be a class; if the element carries one, match that instead.
@@ -294,7 +296,7 @@ Never:
 
 Priority: MEDIUM — direct on `modern` (capability `true`); unguarded progressive enhancement on `evergreen` (capability `optional*`); unavailable on `enterprise`/`legacy` (capability `false`) — see [browser-profiles.md](browser-profiles.md).
 
-Never wrap `@scope` in `@supports at-rule(@scope)`: `at-rule()` is not Baseline, so the guard drops the block in engines that support `@scope`. An engine without `@scope` drops the block by itself. On `evergreen`, keep an unscoped rule at equal or lower specificity (`:where(.card) a`) as the usable default, and let the scoped rule win by proximity where supported.
+Never wrap `@scope` in `@supports at-rule(@scope)`: `at-rule()` is newer than `@scope` (Safari 27.3 vs 26.4), so the guard drops the block in engines that support `@scope`. An engine without `@scope` drops the block by itself. On `evergreen`, keep an unscoped rule at equal or lower specificity (`:where(.card) a`) as the usable default, and let the scoped rule win by proximity where supported.
 
 Prefer a component root class with nesting whenever nesting can express the relationship. Reach for `@scope` only when nesting cannot: a donut scope, or a genuine scoping-proximity conflict (below). `@scope` is a scoping tool, not a specificity tool — never reach for it to win a cascade fight.
 
@@ -342,7 +344,7 @@ Prefer the no-limit form over the donut form whenever there is no inner boundary
 
 ### :scope and &
 
-`:scope` inside a scoped block targets the scope root element itself. `&` refers to the scope root as a compound selector, usable anywhere a selector can appear inside the block — including combined with other selectors, which `:scope` alone cannot do.
+Inside a scoped block, `:scope` and `&` both target the scope root, and both combine with other selectors (`:scope:hover`, `& > a`). They differ in specificity: `:scope` counts as a pseudo-class, (0,1,0), while a `&` written directly in the block behaves like `:where(:scope)` and adds nothing. Use `:scope` when the root's own rule must beat an element selector, and `&` when it should stay easy to override.
 
 ```css
 @scope (.card) {
@@ -358,7 +360,7 @@ Prefer the no-limit form over the donut form whenever there is no inner boundary
 
 ### Specificity
 
-The scope root's own selector (`.card` in `@scope (.card)`) contributes **zero** specificity to the rules written inside the block — only the selectors inside count. `@scope (#sidebar) { a { color: var(--color-link-on-surface); } }` still specifies `a` at (0,0,1), not (1,0,1), even though the root is an ID selector. `:scope` and `&`, when written explicitly inside the block, do contribute their own specificity. Do not use `@scope` as a way to make a heavy root selector "free" — it changes what wins by proximity, not by weight.
+The scope root's own selector (`.card` in `@scope (.card)`) contributes **zero** specificity to the rules written inside the block — only the selectors inside count. `@scope (#sidebar) { a { color: var(--color-link-on-surface); } }` still specifies `a` at (0,0,1), not (1,0,1), even though the root is an ID selector. An explicit `:scope` adds (0,1,0); an explicit `&` adds nothing. Do not use `@scope` as a way to make a heavy root selector "free" — it changes what wins by proximity, not by weight.
 
 ## Project Scaffold
 

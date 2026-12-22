@@ -47,7 +47,7 @@ button:focus {
 Priority: HIGH
 
 - Required: hover-only visual effects (lift, reveal, color shift) go inside `@media (hover: hover)`. On touch screens `:hover` sticks after a tap, leaving the element in its hover state. Never put information or controls behind hover alone — they must also be reachable via focus (`:focus-visible`, `:focus-within`) and on touch.
-- Required: interactive targets are at least 24×24 CSS px (WCAG 2.5.8), via a `--size-target-min` token applied as `min-block-size`/`min-inline-size` (or padding that reaches it). Prefer 44×44 (`--size-target-comfortable`) for primary touch controls. The size that counts is the *hit area*: `clip-path` and `mask` shrink it to the visible shape, so a 24×24 button clipped to a circle or a triangle no longer meets the minimum.
+- Required: interactive targets are at least 24×24 CSS px (WCAG 2.5.8), via a `--size-target-min` token applied as `min-block-size`/`min-inline-size` (or padding that reaches it). Prefer 44×44 (`--size-target-comfortable`) for primary touch controls. The size that counts is the *hit area*: `clip-path` shrinks it to the visible shape, so a 24×24 button clipped to a triangle no longer meets the minimum. `mask` has the opposite problem: it leaves the hit area alone, so the hidden part still takes clicks.
 - Prefer `@media (pointer: coarse)` to enlarge targets or spacing for touch input, instead of viewport-width breakpoints (a narrow window is not a touch screen, and tablets are wide).
 
 ```css
@@ -99,7 +99,7 @@ Priority: HIGH
       animation: marquee-scroll 30s linear infinite;
     }
 
-    .marquee:is(:hover, :focus-within) .marquee-track {
+    .marquee:where(:hover, :focus-within) .marquee-track {
       animation-play-state: paused;
     }
   }
@@ -205,10 +205,10 @@ Priority: MEDIUM
 
 Priority: HIGH
 
-- Prefer `transform` and `opacity` for movement and fade — they are the only properties that animate off the main thread, so they stay smooth under load.
+- Prefer `transform` (or `translate`/`scale`/`rotate`) and `opacity` for movement and fade. They need neither layout nor paint, so engines can run them off the main thread and they stay smooth under load.
 - Prohibited: animating layout properties (`width`, `height`, `top`, `left`, `margin`, `padding`, `font-size`) and `transition: all`. This is the actual constraint: layout-triggering properties force reflow on every frame.
 - Paint-only properties (`color`, `background-color`, `border-color`, `box-shadow`, `filter`) are permitted for short state transitions — they repaint but do not reflow. Keep them off large surfaces and out of long-running loops.
-- Registered custom properties are permitted and often preferable — a `@property`-registered `--angle` or `--density` driving a gradient or a set of derived values is one interpolation instead of many ([rules-advanced.md](rules-advanced.md), `@property`). `display`/`overlay` transitions with `transition-behavior: allow-discrete` are likewise permitted.
+- Registered custom properties are permitted and often preferable — a `@property`-registered `--angle` or `--density` driving a gradient or a set of derived values is one interpolation instead of many ([rules-advanced.md](rules-advanced.md), `@property`). `display`/`overlay` transitions with `transition-behavior: allow-discrete` are likewise permitted, though not every engine runs them ([rules-advanced.md](rules-advanced.md), `@starting-style`).
 - Required: list transitioned properties explicitly:
 
 ```css
@@ -239,7 +239,10 @@ Priority: HIGH
 
 #### Containing Block Side Effect
 
-- Required: before adding `transform`, `filter`, `backdrop-filter`, `perspective`, or `will-change: transform` (any of these, even at `1`/`none` idle values) to an element, check for `position: fixed` descendants anywhere inside it — these properties create a new containing block, so the descendant resolves `fixed` positioning against the transformed/filtered ancestor instead of the viewport, breaking modals, tooltips, and sticky overlays nested inside animated cards/lists.
+- Required: before adding any of these to an element, check for `position: fixed` descendants anywhere inside it. Each creates a new containing block, so the descendant resolves `fixed` positioning against that ancestor instead of the viewport, breaking modals, tooltips, and sticky overlays nested inside animated cards/lists:
+  - `transform`, `translate`, `scale`, `rotate`, `filter`, `backdrop-filter` or `perspective` with any value except `none`, including ones with no visible effect (`scale: 1`, `translate: 0 0`). `none` is safe, so an element that only gets a `transform` on `:hover` has the conflict only while hovered.
+  - `will-change` naming one of those properties, even while the element is idle (`will-change: opacity` does not).
+  - `contain: layout`, `paint`, `content` or `strict`, and `content-visibility: auto`.
 - Required: when this conflict exists, either animate on a wrapper that has no `position: fixed` descendants, or render the fixed-position element outside the animated ancestor (portal/late-DOM placement) instead of removing the animation.
 
 ### Rendering Containment
@@ -256,7 +259,8 @@ Priority: MEDIUM
 }
 ```
 
-- Never apply containment to elements with overflowing children (popovers, tooltips) — it clips them.
+- Never apply paint containment (`contain: paint`, `content` or `strict`, or `content-visibility: auto`) to an element whose children must overflow it, such as an absolutely positioned tooltip: it clips them. `contain: layout style` does not clip. Top-layer content (a showing `[popover]`, a modal `<dialog>`) escapes the clipping either way.
+- Layout and paint containment also capture `position: fixed` descendants (see [Containing Block Side Effect](#containing-block-side-effect)).
 
 ### Reflow Discipline
 

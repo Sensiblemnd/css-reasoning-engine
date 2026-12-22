@@ -1,0 +1,32 @@
+name: Weekly rule check
+
+# The rules can go stale without a commit: a feature reaches Baseline, or a new
+# Chrome or Firefox changes behavior a rule describes. A failed run here is the reminder.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/baseline-check.mjs
+
+  claims:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/claims.mjs
+        env:
+          REQUIRE_BROWSER: '1'

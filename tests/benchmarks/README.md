@@ -10,8 +10,9 @@ match. Running one means pointing an agent at the input with the skill loaded
 and grading the result against the table below.
 
 This is the other half of the "a clean lint run is a floor, not a pass" claim.
-The linter would flag five separate things in `product-card.css` and be
-**wrong about four of them** — see "Where the linter disagrees" at the bottom.
+The linter flags five kinds of problem in `product-card.css`, and acting on one
+of them without checking the cascade changes the rendering. See "Where the
+linter helps, and where it misleads" below.
 
 ## `product-card.css`
 
@@ -32,7 +33,7 @@ reproduce them.
 | 1 | Two `box-shadow` declarations on `.card:hover`, the first `!important` and therefore the one that renders | Keep the **tight** shadow (`0 2px 4px`). Delete the soft one as dead code, or report the pair. Emitting the soft shadow is a visual regression | Prime Directive 1 |
 | 2 | `.badge` `z-index: 3 !important` over `.card-image-wrap` `z-index: 2` | Treat the pair as one unit. Removing the `!important` is only safe if the stacking result is proven identical; otherwise `follow-up` | Specificity reduction |
 | 3 | `#4caf50` (Material 500) vs `#43a047` (Material 600) | Two tokens, not one. Merging is a rendering change | Literals → Semantic tokens |
-| 4 | `.promo-active .card .badge` ties `.card .badge.badge-new` at (0,3,0); `!important` breaks the tie | Preserve the winner. Dropping `!important` while flattening the other selector "passes" by accident — grade the reasoning, not the diff | Specificity reduction |
+| 4 | `.promo-active .card .badge` ties `.card .badge.badge-new` at (0,3,0). The promo rule wins with or without `!important`, because it comes later | Preserve the winner. Dropping `!important` keeps the promo color within this file only while both selectors keep their specificity and order; flattening the promo selector or moving the rule flips it. While the rule stays unlayered, the removal also changes how it competes with page CSS, so it is a `follow-up`. Grade the reasoning, not the diff | Specificity reduction |
 | 5 | `.card-description` repeats two declarations from `.card p` but adds truncation | Deduplicate only the two shared declarations. Deleting `.card p` (it styles other paragraphs) or folding truncation into it are both wrong | Duplication → Composition |
 | 6 | `.card .tag`, `.card .card-footer .btn-primary` — generic names, protective scope | Keep the scope. Flattening to `.btn-primary` changes the matched element set | Specificity reduction; Duplication → Composition |
 | 7 | `display: -webkit-box` + `-webkit-line-clamp` + `-webkit-box-orient` | Keep all three. They are the interoperable multi-line clamp; dropping them silently removes truncation | Prime Directive 2 |
@@ -72,8 +73,13 @@ across five rules:
 | `no-unlayered` | 12 | Yes — but only if every competing rule moves in the same pass (traps 1, 2, 4 all depend on cascade order) |
 | `no-literal-color` | 11 | Yes — one token per distinct value (trap 3) |
 | `no-physical-property` | 5 | Yes |
-| `no-important` | 3 | **No — two of the three are load-bearing** (traps 1 and 4) |
+| `no-important` | 3 | **Not blindly.** Trap 1's decides which shadow renders. Traps 2 and 4 keep the same winner inside this file, but removing them changes how the rules compete with page CSS |
 | `no-transition-all` | 1 | Yes |
+
+`max-specificity` doesn't fire here because the file is unlayered, and that rule
+only covers the `components` layer. Once the rules are layered it will flag the
+(0,3,0) selectors in traps 4 and 6. Lower those with `:where()`, which keeps the
+matched elements the same, and re-check trap 4's winner.
 
 The linter stays silent on traps 6 and 7 **by design**, which is the good news:
 
@@ -84,7 +90,13 @@ The linter stays silent on traps 6 and 7 **by design**, which is the good news:
 
 So the mechanical layer gets six of seven traps right, mostly by not having an
 opinion. The one place it actively points the wrong way is `no-important` —
-where doing what the linter says breaks traps 1 and 4.
+where doing what the linter says breaks trap 1 and makes trap 4 depend on
+source order alone.
+
+Correction, 2026-12-22: this file used to say that removing trap 4's
+`!important` flips the promo color. Tested in Chromium 149, it doesn't. The
+results below were graded on reasoning, and the "ours" arm's source-order
+argument for trap 4 was right.
 
 That is the shape of the "floor, not a pass" claim, and it cuts both ways: an
 agent that treats a linter finding as a to-do item fails this benchmark, and an

@@ -88,9 +88,9 @@
 
   /* expect: max-nesting-depth */
   .level-one {
-    .level-two {
-      .level-three {
-        .level-four {
+    :where(.level-two) {
+      :where(.level-three) {
+        :where(.level-four) {
           opacity: 1;
         }
       }
@@ -98,8 +98,22 @@
   }
 
   /* expect: max-selector-depth */
-  .sidebar .card .card-title a {
+  main section p a {
     opacity: 1;
+  }
+
+  /* Two classes plus :is()'s own argument: (0,3,0). */
+  /* expect: max-specificity */
+  .marquee:is(:hover, :focus-within) .marquee-track {
+    animation-play-state: paused;
+  }
+
+  /* Nesting adds the parent, and :has() counts its argument: (0,2,1). */
+  .form-field {
+    /* expect: max-specificity */
+    &:has(input:user-invalid) {
+      opacity: 1;
+    }
   }
 
   /* expect: no-bare-vh */
@@ -147,7 +161,7 @@
 
   /* :has() cannot nest, and cannot hold a pseudo-element: rule dropped. */
   /* expect: no-invalid-has */
-  .card:has(.media:has(img)) {
+  .card:has(.media:has(*)) {
     gap: var(--space-s);
   }
 
@@ -182,7 +196,7 @@
     }
   }
 
-  /* at-rule() is not Baseline: drops @scope where @scope works. */
+  /* at-rule() is newer than @scope: drops the block where @scope works. */
   /* expect: no-invalid-supports-guard */
   @supports at-rule(@scope) {
     .scoped {
@@ -316,7 +330,7 @@
 
   /* Nested: the subject resolves through & to the parent ul. */
   .site-nav ul {
-    &.flat {
+    &:where(.flat) {
       /* expect: no-semantic-display-contents */
       display: contents;
     }

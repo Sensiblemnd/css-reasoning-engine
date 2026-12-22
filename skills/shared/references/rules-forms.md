@@ -7,9 +7,9 @@ Priority: HIGH
 - Required: style constraint-validation feedback with `:user-valid` / `:user-invalid`, not a JS-toggled error class. The pseudo-classes only match after the user has interacted with the field (or attempted submit), so an empty required field never renders as "wrong" before the user has touched it.
 - Never rely on bare `:invalid` for interactive feedback — it matches immediately on page load, before the user has typed anything.
 - Required: pair validation styling with the field's existing ARIA wiring (`aria-invalid`, `aria-describedby` pointing at the error text). CSS only changes appearance; it cannot announce the error to assistive technology. Flag missing ARIA wiring in the HTML rather than compensating for it in CSS.
-- Fallback (profile capability `false`, e.g. `legacy`): gate `:invalid` with `:not(:placeholder-shown)` to approximate "touched" state without JavaScript.
+- Fallback (profile capability `false`, e.g. `legacy`): gate `:invalid` with `[placeholder]:not(:placeholder-shown)` to approximate "touched" state without JavaScript. Required: keep the `[placeholder]` part. A field with no placeholder never matches `:placeholder-shown`, so without it the selector matches every empty required field, checkbox and select on page load. Fields without a placeholder get no early feedback and rely on the browser's own message on submit.
 
-Emit one of these, never both — they are alternatives selected by the resolved profile, not a base rule plus an enhancement. On an engine that supports `:user-invalid`, shipping both means the fallback also matches and wins on specificity ((0,3,0) vs (0,2,0)), reintroducing the "wrong before you've touched it" behavior the first rule exists to avoid.
+Emit one of these, never both — they are alternatives selected by the resolved profile, not a base rule plus an enhancement. On an engine that supports `:user-invalid`, shipping both means the fallback also matches while the user is still typing, before `:user-invalid` does, reintroducing the premature error the first rule exists to avoid.
 
 Profiles where `user_valid_invalid` is `true` (`modern`, `evergreen`, `enterprise`):
 
@@ -25,8 +25,8 @@ Profiles where it is `false` (`legacy`) — this rule only:
 
 ```css
 @layer components {
-  /* approximates "touched" without JS; :user-invalid unsupported here */
-  .field:not(:placeholder-shown):invalid {
+  /* approximates "touched" without JS; [placeholder] keeps other fields out */
+  .field:where([placeholder]:not(:placeholder-shown)):invalid {
     border-color: var(--color-danger);
   }
 }

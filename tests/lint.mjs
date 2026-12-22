@@ -295,6 +295,68 @@ function lastCompound(selector) {
   return s.slice(start);
 }
 
+const addSpec = (x, y) => x.map((n, i) => n + y[i]);
+const cmpSpec = (x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+const maxSpec = (list) => list.reduce((m, s) => (cmpSpec(s, m) > 0 ? s : m), [0, 0, 0]);
+
+// Specificity of one selector as [ids, classes, types]. `amp` is what `&`
+// stands for: the parent rule's specificity when nested, zero at the top of an
+// @scope block. Pseudo-elements are left out on purpose, because no selector
+// can remove their (0,0,1).
+function specificity(selector, amp = [0, 0, 0]) {
+  let total = [0, 0, 0];
+  const s = selector;
+  let i = 0;
+  const ident = () => {
+    const m = s.slice(i).match(/^(?:[\w-]|[^\x00-\x7f]|\\.)+/);
+    if (m) i += m[0].length;
+    return m ? m[0] : "";
+  };
+  const args = () => {
+    if (s[i] !== "(") return null;
+    let d = 0;
+    const start = i + 1;
+    do {
+      if (s[i] === "(") d++;
+      else if (s[i] === ")") d--;
+      i++;
+    } while (i < s.length && d > 0);
+    return s.slice(start, i - 1);
+  };
+  const ofList = (list) => maxSpec(splitSelectors(list).map((x) => specificity(x, amp)));
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === "#") { i++; ident(); total = addSpec(total, [1, 0, 0]); }
+    else if (ch === ".") { i++; ident(); total = addSpec(total, [0, 1, 0]); }
+    else if (ch === "[") { i = s.indexOf("]", i) + 1 || s.length; total = addSpec(total, [0, 1, 0]); }
+    else if (ch === "&") { i++; total = addSpec(total, amp); }
+    else if (ch === ":") {
+      const element = s[i + 1] === ":";
+      i += element ? 2 : 1;
+      const name = ident().toLowerCase();
+      const arg = args();
+      if (element || /^(before|after|first-line|first-letter)$/.test(name) || name === "where") continue;
+      if (/^(is|not|has)$/.test(name)) { total = addSpec(total, ofList(arg ?? "")); continue; }
+      total = addSpec(total, [0, 1, 0]);
+      const of = /^nth-(last-)?child$/.test(name) ? arg?.match(/\sof\s+(.+)$/s)?.[1] : null;
+      if (/^host(-context)?$/.test(name) && arg) total = addSpec(total, ofList(arg));
+      else if (of) total = addSpec(total, ofList(of));
+    }
+    else if (/[a-z_\\]|[^\x00-\x7f]/i.test(ch)) { ident(); total = addSpec(total, [0, 0, 1]); }
+    else i++;
+  }
+  return total;
+}
+
+// Highest specificity of a rule once native nesting is resolved. A nested
+// selector without `&` is a descendant of the parent, so the parent counts.
+function chainSpecificity(chain) {
+  return chain.reduce((parent, list) => maxSpec(splitSelectors(list).map((sel) => {
+    const own = specificity(sel, parent ?? [0, 0, 0]);
+    return parent && !sel.includes("&") ? addSpec(parent, own) : own;
+  })), null);
+}
+
 // Resolve `&` through the nesting chain so a nested rule's subject is known:
 // ["ul", "&.flat"] → ":is(ul).flat".
 function resolveNesting(chain) {
@@ -624,6 +686,20 @@ const RULES = [
     },
   },
   {
+    id: "max-specificity",
+    doc: "rules-architecture.md — component selectors stay at (0,2,0) or lower",
+    check(node, ctx, report) {
+      if (node.type !== "rule" || ctx.atrules.includes("keyframes")) return;
+      // Components only. An unlayered Markdown fragment counts as one.
+      const layers = [...ctx.layers, ctx.layerContext].filter(Boolean);
+      if (!layers.includes("components") && !(ctx.example && layers.length === 0)) return;
+      const spec = chainSpecificity(ctx.selectorChain);
+      // IDs are no-id-selector's job; reporting both would double up.
+      if (spec[0] > 0 || cmpSpec(spec, [0, 2, 0]) <= 0) return;
+      report(node.line, `Selector \`${node.selector}\` is (${spec.join(",")}), over (0,2,0); use :where() or one class.`);
+    },
+  },
+  {
     id: "unregistered-animated-property",
     doc: "rules-advanced.md — register a custom property before animating it",
     check(node, ctx, report) {
@@ -680,7 +756,7 @@ const RULES = [
       if (node.type !== "atrule" || node.name !== "supports") return;
       const p = node.prelude;
       if (/\bat-rule\s*\(/i.test(p)) {
-        report(node.line, "`at-rule()` is not Baseline; the guard drops the block in engines that support the at-rule.");
+        report(node.line, "`at-rule()` only reached Baseline on 2026-12-14; the guard drops the block in slightly older engines that support the at-rule.");
       }
       if (/(^|[\s(])style\s*\(/i.test(p)) {
         report(node.line, "`style()` is not a valid @supports test; the block is dropped in every engine.");
@@ -882,7 +958,7 @@ function collectRegistrations(nodes, into = new Set()) {
 
 // ---------------------------------------------------------------- lint
 
-function lintParsed(parsed, filename, registered, sharedLayerOrder = null) {
+function lintParsed(parsed, filename, registered, sharedLayerOrder = null, example = false) {
   const { nodes, annotations, ignores, layerContext } = parsed;
   const findings = [];
   const seen = new Set();
@@ -898,6 +974,7 @@ function lintParsed(parsed, filename, registered, sharedLayerOrder = null) {
     layerContext,
     registered,
     sharedLayerOrder,
+    example,
   };
 
   // Whole-file rules (layer-order) see one synthetic stylesheet node first.
@@ -1006,7 +1083,7 @@ function lintFiles(paths) {
   const byName = new Map();
   for (const entry of parsed) {
     const shared = entry.example ? null : sharedLayerOrder;
-    const { findings, annotations } = lintParsed(entry.tree, entry.name, registered, shared);
+    const { findings, annotations } = lintParsed(entry.tree, entry.name, registered, shared, entry.example);
     const kept = findings
       .filter((f) => !(entry.example && EXAMPLE_EXEMPT.has(f.ruleId)))
       .map((f) => ({ ...f, line: f.line + entry.offset }));

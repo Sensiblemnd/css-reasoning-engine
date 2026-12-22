@@ -179,13 +179,14 @@
         <div class="section-heading">
           <h2 class="section-heading-title">Verified, not just documented</h2>
           <p class="section-heading-lede">
-            Twenty-eight of the rules are enforced by a zero-dependency linter, so they are executable
+            Twenty-nine of the rules are enforced by a zero-dependency linter, so they are executable
             rather than advisory. This site's own stylesheet, and every example inside the skill
             files, is gated by it on every push. The
             judgment rules, whether a token is semantic or whether <code>@scope</code> is warranted,
             stay with <strong>css-reviewer</strong>: a clean run is a floor, not a pass.
-            A second script checks every Baseline date in the browser profiles against webstatus.dev
-            and lists the next date-driven tier changes.
+            The rules get checked too. What they say about CSS behavior runs in Chromium and Firefox on
+            every push, and a weekly job compares the Baseline dates in the browser profiles with
+            webstatus.dev and lists the next tier changes.
           </p>
           <a class="source-link" href="https://github.com/Sensiblemnd/css-reasoning-engine/blob/main/tests/README.md">View tests/README.md <span aria-hidden="true">↗</span></a>
         </div>
@@ -195,10 +196,11 @@
 
 == linter self-test ==
 pass  compliant.css produced no findings
-pass  violations.css matched all 50 expected findings
+pass  violations.css matched all 52 expected findings
 pass  examples.md extraction matched expectations
-pass  all 28 rules covered by fixtures
-pass  baseline-check: 57 rows annotated, tier and drift logic correct
+pass  all 29 rules covered by fixtures
+pass  baseline-check: 66 rows annotated, headings match the tables, drift logic correct
+pass  claims: 42 claims match the wording they back
 
 == repo stylesheets ==
 No findings across 1 file(s).
@@ -206,15 +208,21 @@ No findings across 1 file(s).
 == reference examples ==
 No findings across 12 file(s).
 
+== behavior claims ==
+pass  claims: 42 claims match the wording they back
+pass  42 claims hold in Chrome/158.0.0.0
+pass  41 claims hold in Firefox/161.0
+note  Firefox/161.0 lacks the feature for: corner-shape-cuts-hit-area
+
 All checks passed.
 
 $ node tests/baseline-check.mjs
-56 rows, 93 feature ids checked as of 2026-11-21; 4 skipped by annotation.
+66 rows, 101 feature ids checked as of 2026-12-22; 2 skipped by annotation, 1 of them watched.
 
 Next crossings:
-  2026-12-12  `scrollbar-color` → Stable
-  2026-12-12  `invoker-commands` → Stable
   2027-01-09  `registered-custom-properties` → widely available (enterprise flip)
+  2027-01-13  `active-view-transition` → Stable
+  2027-02-06  `starting-style` → widely available (enterprise flip)
 
 No drift.</code></pre>
         </div>
@@ -226,7 +234,8 @@ No drift.</code></pre>
           <p class="section-heading-lede">
             We compared the skills with Chrome's Modern Web Guidance, verified the disagreements in a
             browser, and benchmarked both. These are the rules that changed. Re-checked against its
-            v1.0.2 release on 2026-11-26.
+            v1.0.2 release on 2026-11-26. On 2026-12-22 we ran our own rules through Chromium and Firefox
+            too, and corrected the ones that were wrong.
           </p>
           <a class="source-link" href="modern-web-guidance-gap-analysis.md">Read the gap analysis <span aria-hidden="true">↗</span></a>
         </div>
@@ -254,6 +263,36 @@ No drift.</code></pre>
             <h3 class="skill-card-title">Web components</h3>
             <p class="skill-card-description">Styling across the shadow boundary: <code>:host</code> display, custom-property theming with private aliases, <code>:state()</code>, <code>::part()</code>, and never <code>:host-context()</code>.</p>
             <a class="source-link" href="https://github.com/Sensiblemnd/css-reasoning-engine/blob/main/skills/shared/references/rules-architecture.md">View the rule <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="skill-card">
+            <span class="skill-role">Corrected</span>
+            <h3 class="skill-card-title">Our own mistakes</h3>
+            <p class="skill-card-description">Our <code>timeline-scope</code> example did nothing, because the property belongs on a shared ancestor. We also had <code>transform: none</code>, containment clipping and <code>&amp;</code> inside <code>@scope</code> wrong. All are fixed, and each is now a browser test.</p>
+            <a class="source-link" href="https://github.com/Sensiblemnd/css-reasoning-engine/blob/main/tests/claims.mjs">View the tests <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="skill-card">
+            <span class="skill-role">Corrected</span>
+            <h3 class="skill-card-title">Popover exits</h3>
+            <p class="skill-card-description">Popovers and dialogs fade in everywhere, but the full fade-out runs only in Chromium: Firefox can't transition <code>display</code>, and no other engine has <code>overlay</code>. The rule now says so, and tells you never to make script wait for an exit.</p>
+            <a class="source-link" href="https://github.com/Sensiblemnd/css-reasoning-engine/blob/main/skills/shared/references/rules-advanced.md">View the rule <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="skill-card">
+            <span class="skill-role">Corrected</span>
+            <h3 class="skill-card-title">Masks and clicks</h3>
+            <p class="skill-card-description"><code>clip-path</code> cuts the clickable area down to the shape. <code>mask</code> doesn't, so the hidden part of a masked button still takes clicks. We had the two behaving the same.</p>
+            <a class="source-link" href="https://github.com/Sensiblemnd/css-reasoning-engine/blob/main/skills/shared/references/rules-advanced.md">View the rule <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="skill-card">
+            <span class="skill-role">Corrected</span>
+            <h3 class="skill-card-title">The old-browser form fallback</h3>
+            <p class="skill-card-description">Gating <code>:invalid</code> with <code>:not(:placeholder-shown)</code> alone flags every empty required field that has no placeholder as soon as the page loads. The fallback now requires <code>[placeholder]</code>.</p>
+            <a class="source-link" href="https://github.com/Sensiblemnd/css-reasoning-engine/blob/main/skills/shared/references/rules-forms.md">View the rule <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="skill-card">
+            <span class="skill-role">New</span>
+            <h3 class="skill-card-title">December's Baseline arrivals</h3>
+            <p class="skill-card-description">Cross-document view transitions, <code>random()</code>, typed <code>attr()</code> and <code>closedby</code> now work in every engine, so they moved from Experimental to Emerging. <code>scrollbar-color</code> and invoker commands are now Stable.</p>
+            <a class="source-link" href="https://github.com/Sensiblemnd/css-reasoning-engine/blob/main/skills/shared/references/browser-profiles.md">View the tables <span aria-hidden="true">↗</span></a>
           </article>
           <article class="skill-card">
             <span class="skill-role">Benchmark</span>

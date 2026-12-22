@@ -12,7 +12,7 @@ Priority: MEDIUM
 @layer components {
   .gallery {
     display: flex;
-    overflow-inline: auto;
+    overflow-inline: auto; /* overflow-x on enterprise/legacy, which lack it */
     scroll-snap-type: inline mandatory;
     scroll-padding-inline-start: var(--space-header-offset);
     gap: var(--space-m);
@@ -48,12 +48,12 @@ Priority: LOW — not yet Baseline: Safari has not shipped it. Never generate un
 }
 ```
 
-## Scrollbar Styling: `scrollbar-width` (Stable), `scrollbar-color` (Emerging, safe-degrading)
+## Scrollbar Styling: `scrollbar-width`, `scrollbar-color` — Stability: Stable
 
 Priority: LOW
 
 - Required: standard `scrollbar-width` and `scrollbar-color` for scrollbar styling, never the `::-webkit-scrollbar` pseudo-element family on `modern`/`evergreen`. Engines that support the standard properties ignore `::-webkit-scrollbar` on any element where they're set to something other than `auto`, so mixing the two gives different scrollbars per engine.
-- `scrollbar-color` is Emerging but needs no `@supports` guard: an engine without it ignores the declaration and draws its default scrollbar, which is a correct state. `scrollbar-color` takes thumb then track, and both must be tokens with at least 3:1 contrast against each other (a scrollbar is a UI control, WCAG 1.4.11).
+- Neither property needs an `@supports` guard: an engine without it draws its default scrollbar, which is a correct state. `scrollbar-color` takes thumb then track, and both must be tokens with at least 3:1 contrast against each other (a scrollbar is a UI control, WCAG 1.4.11).
 - Never `scrollbar-width: none` on content the user has to scroll. It removes the only visible sign that more content exists and the mouse user's drag handle. Exception: a scroller with its own visible controls (a carousel with previous/next buttons), documented at the use site.
 - `::-webkit-scrollbar` is acceptable only on `enterprise`/`legacy` as the profile's fallback, and only on elements where `scrollbar-color` is not set.
 - Never choose between the two with `@supports selector(::-webkit-scrollbar)` or `@supports not selector(::-webkit-scrollbar)`. Since Firefox 156, Firefox reports the pseudo-element as unsupported on every site but still applies `::-webkit-scrollbar` rules on some, so the guard no longer tells engines apart. Separate the two by element, per the previous rule.
@@ -61,7 +61,7 @@ Priority: LOW
 ```css
 @layer components {
   .panel-body {
-    overflow-block: auto;
+    overflow-block: auto; /* overflow-y on enterprise/legacy, which lack it */
     scrollbar-width: thin;
     scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
   }
@@ -107,7 +107,10 @@ Rules:
 
 - Required: `::backdrop` for the dimming layer behind a modal `<dialog>`. Never a sibling `.overlay` element with manual `position: fixed` and `z-index` standing in for it.
 - Required: `[popover]` (not a `role="dialog"` div with hand-wired listeners) for transient UI — menus, tooltips, toasts — that should light-dismiss on outside click, `Escape`, or opening another popover. That behavior is native to the top layer and popover semantics; reimplementing it in JS reproduces the same edge cases (focus trap, nested-popover close order) the platform already solved.
-- Prefer declarative opening over a click listener when the markup is in scope: `popovertarget` for popovers (Stable, with `popover`), and invoker commands (`<button commandfor="id" command="show-modal">`) for modal dialogs. Invoker commands are Emerging, so on `evergreen` and below keep a script fallback. A `<button>` with `commandfor` does nothing in older engines.
+- Prefer declarative opening over a click listener when the markup is in scope: `popovertarget` for popovers (Stable, with `popover`), and invoker commands (`<button commandfor="id" command="show-modal">`) for modal dialogs. Invoker commands are Stable since 2026-12-12: direct on `modern`/`evergreen`. On `enterprise`/`legacy` keep a script fallback, because a `<button>` with `commandfor` does nothing in engines without them.
+- Emerging since 2026-12-14 (Safari 27.3), both HTML attributes, and they degrade differently:
+  - `<dialog closedby="any">` adds light dismiss to a modal dialog. An engine without it ignores the attribute and still closes on `Escape`, so it is safe unguarded on `modern`/`evergreen` as long as the dialog has a visible close button.
+  - `popover="hint"` is for tooltips that must not close an open menu. An engine without it treats the unknown value as `popover="manual"`, which has **no** light dismiss and no `Escape`. Direct on `modern`; on `evergreen` keep plain `popover`, or have script check that `element.popover` still reads `"hint"` and set `"auto"` if not.
 - Required: leave `margin` on `<dialog>` and `[popover]` to the UA stylesheet. Their centering is the UA's `inset: 0` plus `margin: auto`, so any author `margin` on them (a `*` reset, a `margin: 0` in `base`) pins both to the top-left corner. This is why margin resets are per element type, never `*` ([rules-architecture.md](rules-architecture.md) Reset Scope).
 - Prefer `:open` — Stability: Emerging, direct on `modern`, `@supports`-gated on `evergreen` — for the open state of `<details>`, `<dialog>`, `<select>`, and `<input>` pickers, instead of the `[open]` attribute selector (which cannot see a `<select>` or picker at all). `:open` does **not** match popovers: a showing `[popover]` is `:popover-open`, a separate state. Always anchor `:open` to a component selector, never bare.
 
@@ -121,7 +124,7 @@ Rules:
 }
 ```
 
-- Cross-reference `@starting-style` ([rules-advanced.md](rules-advanced.md)) for entry/exit animation of `<dialog>` and `[popover]` — not restated here.
+- Cross-reference `@starting-style` ([rules-advanced.md](rules-advanced.md)) for entry/exit animation of `<dialog>` and `[popover]` — not restated here. Exit animations don't run in every engine.
 - To tether a popover to its trigger, use anchor positioning ([rules-advanced.md](rules-advanced.md) Anchor Positioning) — Emerging, and `position-area` does nothing without `position-anchor`, so it belongs inside that section's `@supports (position-anchor: --a)` guard, never in an unguarded `[popover]` rule. A popover's default placement is centered in the viewport; that is the correct unenhanced state.
 
 ## `::details-content` — Stability: Stable
@@ -131,6 +134,7 @@ Priority: LOW — direct on `modern`/`evergreen`; unavailable on `enterprise`/`l
 `::details-content` targets the collapsible part of a `<details>` element, so the disclosure's content can be styled and faded without a wrapper element.
 
 - Prefer an opacity/transform reveal on `::details-content` over animating its height. Animating `block-size` is a layout-property animation (prohibited — see [rules-a11y-performance.md](rules-a11y-performance.md) Animation Cost), and it cannot reach `auto` anyway without `interpolate-size`/`calc-size()`, which are Experimental. Without them a `block-size` transition snaps instead of animating.
+- Required: transition `content-visibility` with `allow-discrete` next to `opacity`, as below. Without it the content is hidden the moment the disclosure closes, so only the opening fades.
 - A height-animated disclosure is therefore **not** a Stable-CSS replacement for a JS height-measurement hack. Leave existing JS height animation in place (reviewer: not a finding; refactorer: skip) unless the project has explicitly opted into `interpolate-size`.
 
 ```css

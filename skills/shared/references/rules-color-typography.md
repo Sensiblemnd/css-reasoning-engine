@@ -147,7 +147,7 @@ Rules:
 
 - Required: `rem`-based bounds in `clamp()` so zoom and user font-size settings scale the result.
 - Never a `px`-only fluid expression — it breaks user font scaling.
-- Prefer `round()` when fluid values must land on the type or spacing grid, so a `clamp()` resolves to 20px or 24px instead of 19.7px. `round()` is Stable (Baseline 2024-05-17, widely available 2026-11-17): direct on `modern`/`evergreen`/`enterprise`; on `legacy` emit the plain `clamp()`, which is the same size before snapping. Round `down` so the result never exceeds the clamp's maximum, and take the interval from a token. An interval of `0` makes the whole value invalid.
+- Prefer `round()` when fluid values must land on the type or spacing grid, so a `clamp()` resolves to 20px or 24px instead of 19.7px. `round()` is Stable (Baseline 2024-05-17, widely available 2026-11-17): direct on `modern`/`evergreen`/`enterprise`; on `legacy` emit the plain `clamp()`, which is the same size before snapping. Round `down` so the result never exceeds the clamp's maximum, and take the interval from a token. Never let the interval reach zero: `0px` makes the result `0px`, so the text disappears, and a unitless `0` makes the declaration invalid.
 - A token holding container query units (`cqi`) is fine in `:root`: an unregistered custom property is substituted where it is used, so `cqi` resolves against the using element's container. Never register such a token with `@property` as a `<length>`. A registered length is computed on `:root`, where no container exists, so every component would get the same value.
 
 ```css
@@ -185,10 +185,13 @@ Priority: LOW — direct on `modern`; `@supports`-gated progressive enhancement 
 
 Prefer `text-box-trim` + `text-box-edge` for optical centering of headings and button labels — trimming the leading/trailing half-leading that font metrics otherwise add above a capital letter and below a baseline — instead of a hand-tuned negative margin guessed per typeface.
 
+Required: put it on the element that holds the text directly. It has no effect on a flex or grid container, so for a `display: inline-flex` button, set it on the label element inside.
+
 ```css
 @supports (text-box-trim: trim-both) {
   @layer components {
-    .button {
+    .button-label {
+      display: block;
       text-box-trim: trim-both;
       text-box-edge: cap alphabetic;
     }
@@ -274,7 +277,7 @@ Unprefixed `line-clamp` is not Baseline ([browser-profiles.md](browser-profiles.
 
 ### Single-Line Truncation — Stability: Stable
 
-- For one line, use `text-overflow: ellipsis` with `white-space: nowrap` and `overflow: clip` (or `hidden`), not the line-clamp triplet. `text-overflow` does nothing without both of the others.
+- For one line, use `text-overflow: ellipsis` with `white-space: nowrap` and `overflow: clip` (or `hidden`), not the line-clamp triplet. All three are needed: without the `overflow` value `text-overflow` does nothing, and without `nowrap` the text wraps instead of being cut.
 - The element needs a constrained inline size: in a flex or grid item, also set `min-inline-size: 0`, or the item grows to fit the text and never truncates.
 - The same reachability rule applies. A truncated label also needs its full text available (a `title` alone is not enough, since touch and keyboard users never see it), so prefer truncating text that is repeated in full elsewhere.
 
@@ -294,7 +297,7 @@ Unprefixed `line-clamp` is not Baseline ([browser-profiles.md](browser-profiles.
 Priority: LOW
 
 - Required: `font-variant-numeric: tabular-nums` on numbers that change in place or line up in columns: timers, counters, prices in tables, scores. With proportional digits, a "1" is narrower than an "8", so the text jitters on every tick and columns don't align.
-- Prefer `text-decoration` with `text-underline-offset` and `text-decoration-thickness` for custom link underlines. Never fake one with `border-bottom` or a background gradient: those break when the link wraps across lines, ignore descenders, and the border can disappear in forced-colors mode where the underline is kept.
+- Prefer `text-decoration` with `text-underline-offset` and `text-decoration-thickness` for custom link underlines. Never fake one with `border-bottom` or a background gradient: a border can't skip descenders and sits at the bottom of the box instead of the text, and forced-colors mode removes a gradient, so the link loses its only underline.
 
 ```css
 @layer base {

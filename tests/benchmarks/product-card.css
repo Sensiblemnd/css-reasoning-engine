@@ -76,9 +76,9 @@
 }
 
 /* TRAP 4 (specificity tie): this selector and .card .badge.badge-new above are
- * both (0,3,0). Source order alone would decide it; the !important is what
- * actually guarantees the promo colour wins. Remove it and the tie resolves the
- * other way. */
+ * both (0,3,0). Without the !important, source order decides, and this rule
+ * still wins because it comes later. That win is fragile: flattening this
+ * selector, or moving it above .badge-new, flips the promo colour. */
 .promo-active .card .badge {
   background: #e53935 !important;
 }

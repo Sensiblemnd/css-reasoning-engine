@@ -18,8 +18,13 @@ if ! node tests/lint.mjs --self-test; then
   status=1
 fi
 # Offline: every Feature Stability row is annotated with webstatus.dev ids,
-# and the drift logic is correct. The live check (network) is run by hand.
+# "Stability:" headings match the tables, and the drift logic is correct. The
+# live check (network) runs weekly in .github/workflows/scheduled.yml.
 if ! node tests/baseline-check.mjs --self-test; then
+  status=1
+fi
+# Offline: the wording each browser-tested claim quotes is still in the files.
+if ! node tests/claims.mjs --self-test; then
   status=1
 fi
 
@@ -42,6 +47,14 @@ echo "== reference examples =="
 if node tests/lint.mjs skills/shared/references/*.md skills/*/SKILL.md; then
   :
 else
+  status=1
+fi
+
+echo
+echo "== behavior claims =="
+# Runs the rules' factual claims in a real browser. Without one it says SKIP;
+# CI sets REQUIRE_BROWSER=1 so it can't be skipped there.
+if ! node tests/claims.mjs; then
   status=1
 fi
 

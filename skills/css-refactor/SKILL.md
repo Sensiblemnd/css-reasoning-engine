@@ -75,7 +75,7 @@ After:
 ## Universal reset → per-element reset ([rules-architecture.md](../shared/references/rules-architecture.md) Reset Scope)
 
 - Keep `box-sizing` on `*, *::before, *::after`; move every other `*` declaration (usually `margin`, sometimes `padding`) to a `:where()` list of the element types that need it.
-- Required verification: it is not rendering-neutral. List the elements the page uses that have a UA margin and are outside the new list (checkbox/radio inputs, `fieldset`). Give each component that relied on the old zero an explicit `margin: 0`, and report the change as `medium` risk. `dialog` and `[popover]` regaining `margin: auto` is the intended fix: report it as a behavior change, not a regression.
+- Required verification: it is not rendering-neutral. List the elements the page uses that have a UA margin and are outside the new list (checkbox/radio inputs, `fieldset`). Give each component that relied on the old zero an explicit `margin: 0`. Risk: `low` only when every such element is covered and the page uses no `dialog` or `[popover]` (name both assumptions). Otherwise `follow-up`: `dialog` and `[popover]` regaining `margin: auto` is the intended fix, but it visibly moves them, so apply it only when the user asks.
 
 ## Specificity reduction ([rules-architecture.md](../shared/references/rules-architecture.md))
 
@@ -109,7 +109,7 @@ After:
 
 - `overflow: hidden` → `overflow: clip`. Risk: `low`, and only when all of these hold (name them): no `position: sticky` descendant (it would start sticking), no floated children or child margins collapsing through the edge (`hidden` creates a block formatting context, `clip` doesn't), and no script scrolling the element. Otherwise `follow-up`.
 - `overflow-x: hidden` on `html`/`body` → `follow-up`. Removing it exposes the overflow it was hiding; the fix is the overflowing element, which is out of scope for a refactor.
-- `overflow-x`/`overflow-y` → `overflow-inline`/`overflow-block` in horizontal writing modes. Risk: `none` on profiles where both are Stable.
+- `overflow-x`/`overflow-y` → `overflow-inline`/`overflow-block` in horizontal writing modes. Risk: `none` on profiles where the `overflow_logical` capability is `true` (`modern`/`evergreen`). Skip on `enterprise`/`legacy`.
 - Unit `line-height` → unitless ratio (`24px` at `font-size: 16px` → `1.5`). Risk: `none` only when no descendant sets a different `font-size`; otherwise `follow-up`, because those descendants' line spacing changes (that change is the fix, but it is a rendering change).
 - `-webkit-line-clamp` missing `display: -webkit-box` / `-webkit-box-orient: vertical`, or unprefixed `line-clamp` alone → `follow-up`. Completing the triplet makes a clamp that never worked start working.
 - `::-webkit-scrollbar` styling → `scrollbar-width`/`scrollbar-color` → `follow-up`. The standard properties can't reproduce custom widths, radii, or buttons, so rendering changes in every engine.
@@ -150,7 +150,7 @@ After:
 
 ## Non-native validation UI → Native validation states ([rules-forms.md](../shared/references/rules-forms.md))
 
-- JS-toggled error classes on form fields → `:user-invalid`/`:user-valid` (or `:invalid`/`:valid` gated with `:not(:placeholder-shown)` when the profile capability is `false`).
+- JS-toggled error classes on form fields → `:user-invalid`/`:user-valid` (or `:invalid`/`:valid` gated with `[placeholder]:not(:placeholder-shown)` when the profile capability is `false`).
 - Risk: `low` — behavior-preserving only when the existing JS validation triggers on the same timing the pseudo-class covers (after interaction/on submit attempt). If the JS validation fires on custom logic beyond native constraint validation, report as a follow-up instead of converting.
 - Never remove existing `aria-invalid`/`aria-describedby` wiring during the conversion; CSS-only pseudo-classes don't announce anything to assistive technology on their own.
 

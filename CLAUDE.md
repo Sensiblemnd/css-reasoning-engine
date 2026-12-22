@@ -6,13 +6,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A collection of Claude Agent Skills that give AI coding assistants CSS engineering judgment. The skills are deterministic rule systems (closer to an ESLint config or an architecture RFC than a tutorial), not example code to imitate. There is no build step — the repository's output *is* the skill definitions plus a static marketing/docs site.
 
-There is a test suite: `./tests/run.sh` self-tests the rule linter and then gates `docs/styles.css` and every ```` ```css ```` example inside `skills/**/*.md` against it. It is zero-dependency (Node, no `package.json`, no install). Run it after changing `docs/styles.css`, `tests/`, or any code example in a skill file. Anti-examples must sit under an `Avoid:` / `Never:` / `Before:` line (or `<!-- lint-skip: reason -->`) or the suite fails. See `tests/README.md`.
+There is a test suite: `./tests/run.sh` self-tests the rule linter and then gates `docs/styles.css` and every ```` ```css ```` example inside `skills/**/*.md` against it. It is zero-dependency (Node, no `package.json`, no install). It then runs the rules' factual claims in headless Chromium and Firefox (`tests/claims.mjs`). Run it after changing `docs/styles.css`, `tests/`, or anything in a skill file. Anti-examples must sit under an `Avoid:` / `Never:` / `Before:` line (or `<!-- lint-skip: reason -->`) or the suite fails. See `tests/README.md`.
 
 ## Working conventions
 
 Use the plain Read/Edit/Write tools for file changes in this repo, not shell one-liners (`sed`, `perl -pi`, `awk`, etc.) — even for simple find/replace across a file. Prefer `Edit` with `replace_all: true` over a scripted substitution.
 
 Never run git commands (`add`, `commit`, `push`, etc.) in this repo unless the user explicitly asks for that specific command. Draft commit messages when asked, but leave staging and committing to the user unless told otherwise.
+
+## Verifying rules
+
+Required: a rule that states how CSS behaves (what a property creates, clips, resets, or beats in the cascade) is tested in Chromium and Firefox before it is written, never from memory. When they differ, the rule names the browser. Add it to `CLAIMS` in `tests/claims.mjs` with a quote of the rule's wording. If an example's whole point is that it works, use `example` so the published block itself is run. When the wording check fails, re-read the claim before updating the quote.
+
+Never skip a Feature Stability row's live check without `; watch <id>=<status>` in its `ws-skip` comment.
 
 ## Keeping docs in sync
 
@@ -49,8 +55,9 @@ docs/           # static GitHub Pages site (index.html + styles.css), no build s
 planning/       # original project briefs, not part of the published site
 tests/          # zero-dependency linter for the mechanically checkable rules
 ├── lint.mjs        # rule engine + CLI (--self-test, --list-rules)
-├── baseline-check.mjs # Feature Stability rows vs live webstatus.dev data (network; --self-test is offline)
-├── run.sh          # self-test, then gate repo stylesheets and skill examples
+├── claims.mjs      # the rules' behavior claims, run in headless Chromium and Firefox and tied to their wording
+├── baseline-check.mjs # Feature Stability rows vs live webstatus.dev data (network; weekly in CI); --self-test (offline) also checks tier headings
+├── run.sh          # self-tests, repo stylesheets, skill examples, behavior claims
 ├── README.md       # rule table, anti-example markers, benchmark notes
 ├── fixtures/       # compliant.css (must be clean) + violations.css (annotated) + examples.md (extraction test)
 └── benchmarks/     # skill-judgment fixtures (product-card.css), not run by the suite

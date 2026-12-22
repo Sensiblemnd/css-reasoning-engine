@@ -6,25 +6,33 @@
 //   node tests/baseline-check.mjs --date 2027-01-15  # check as of another day
 //   node tests/baseline-check.mjs --self-test        # offline; run by run.sh
 //
-// Needs network access, so it is NOT part of run.sh or CI. Run it before
-// every Baseline re-verification. It reports; it never rewrites the file.
-// The dates and prose stay hand-written, and this checks them.
+// The live check needs the network, so run.sh runs only the offline half.
+// .github/workflows/scheduled.yml runs the live check every week. It reports;
+// it never rewrites the file. The dates and prose stay hand-written.
+//
+// The offline half also checks that every "Stability: <tier>" heading in the
+// rules files agrees with the tables, and warns when an Emerging row has
+// passed its 12-month Stable date.
 //
 // Each table row names its webstatus.dev feature ids in an HTML comment at
 // the end of the Feature cell. Comments are invisible when rendered:
 //
 //   | `:dir()` <!-- ws: dir-pseudo --> | widely available (2026-06-07; ...) |
-//   | `text-box-trim` <!-- ws-skip: grouped with the shorthand --> | ... |
+//   | `display: contents` <!-- ws-skip: tiered on rendering only; watch display-contents=limited --> | ... |
 //
-// A row with neither comment is reported as untracked.
+// A row with neither comment is reported as untracked. A skip is not a blind
+// spot: `watch <id>=<status>` records the status that justified it, and the
+// live check reports when webstatus.dev no longer says that. Where there is no
+// feature to watch, write `watch none`.
 //
 // Zero dependencies: Node 18+ (global fetch).
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FILE = join(dirname(fileURLToPath(import.meta.url)), "../skills/shared/references/browser-profiles.md");
+const REFS = join(dirname(fileURLToPath(import.meta.url)), "../skills/shared/references");
+const FILE = join(REFS, "browser-profiles.md");
 const API = "https://api.webstatus.dev/v1/features?q=";
 const STABLE_MONTHS = 12;
 
@@ -62,9 +70,50 @@ export function parseRows(md) {
       text: line,
       ids: ws ? ws[1].split(/[\s,]+/).filter(Boolean) : [],
       skip: skip ? skip[1] : null,
+      watch: skip?.[1].match(/;\s*watch\s+([\w-]+)=(limited|newly|widely)\s*$/)?.slice(1) ?? null,
+      watchNone: /;\s*watch none\s*$/.test(skip?.[1] ?? ""),
     });
   });
   return rows;
+}
+
+// Headings that name their feature differently from its table row.
+const HEADING_ALIASES = {
+  "Transparency": "prefers-reduced-transparency",
+  "Web Components (Shadow DOM)": ":host",
+  "Custom CSS Functions (@function)": "@function",
+  "Single-Line Truncation": "text-overflow",
+  "Container Style Queries": "@container style()",
+  "Field Sizing": "field-sizing",
+  "Direction-Dependent Styling: `:dir()`": ":dir()",
+  "CSS Carousels: `::scroll-marker`, `::scroll-marker-group`, `::scroll-button()`": "::scroll-marker",
+};
+
+// Every "## Name — Stability: Tier" heading must match a table row in that
+// tier. A heading that matches no row fails too, so none goes unchecked.
+export function checkHeadings(md, rows) {
+  const problems = [];
+  const plain = (s) => s.replace(/`/g, "").toLowerCase();
+  md.split("\n").forEach((line, idx) => {
+    const h = line.match(/^#{2,4}\s+(.+?)\s+—\s+Stability:\s+(Stable|Emerging|Experimental)\b/);
+    if (!h) return;
+    const [, title, tier] = h;
+    const names = HEADING_ALIASES[title] ? [HEADING_ALIASES[title]] : title.replace(/^[^`]*:\s+(?=`)/, "").split(/,\s+|\s+\/\s+/);
+    for (const name of names) {
+      const hits = rows.filter((r) => plain(r.label).includes(plain(name)));
+      if (!hits.length) problems.push(`${idx + 1}: "${name}" matches no Feature Stability row; add a row or an alias`);
+      else if (!hits.some((r) => r.tier === tier)) problems.push(`${idx + 1}: heading says ${tier}, the table says ${hits[0].tier} for "${name}"`);
+    }
+  });
+  return problems;
+}
+
+// Emerging rows whose own date is 12 months old by `date`: no network needed.
+export function dueRows(rows, date) {
+  return rows.filter((r) => {
+    const since = r.tier === "Emerging" && r.text.split("|")[2]?.match(/\d{4}-\d{2}-\d{2}/)?.[0];
+    return since && addMonths(since, STABLE_MONTHS) <= date;
+  });
 }
 
 // Tier a feature as of `date`, using the same arithmetic as browser-profiles.md.
@@ -98,7 +147,13 @@ async function fetchAll(ids) {
 
 export function checkRow(row, features, date) {
   const problems = [];
-  if (row.skip) return problems;
+  if (row.skip) {
+    if (!row.watch) return problems;
+    const [id, want] = row.watch;
+    const got = features.get(id)?.baseline.status;
+    if (got !== want) problems.push(`\`${id}\`: skipped while it was ${want}, webstatus.dev now says ${got ?? "no such feature"}; re-check the row`);
+    return problems;
+  }
   if (!row.ids.length) return [`untracked: add <!-- ws: <feature-id> --> or <!-- ws-skip: reason -->`];
   for (const id of row.ids) {
     const f = features.get(id);
@@ -156,6 +211,10 @@ function selfTest() {
   expect(rows.length > 0, "parsed no Feature Stability rows from browser-profiles.md");
   for (const r of rows) {
     expect(r.ids.length || r.skip, `browser-profiles.md:${r.line} has no <!-- ws: --> or <!-- ws-skip: --> annotation`);
+    expect(!r.skip || r.watch || r.watchNone, `browser-profiles.md:${r.line} skips the live check without "; watch <id>=<status>" or "; watch none"`);
+  }
+  for (const f of readdirSync(REFS).filter((n) => n.startsWith("rules-"))) {
+    for (const p of checkHeadings(readFileSync(join(REFS, f), "utf8"), rows)) expect(false, `${f}:${p}`);
   }
 
   const date = "2026-11-21";
@@ -184,8 +243,22 @@ function selfTest() {
   expect(checkRow(row("Stable", "| x |", []), new Map(), date).length === 1, "an unannotated row is reported");
   expect(checkRow(row("Stable", "| x |", ["missing"]), new Map([["missing", null]]), date).length === 1, "an unknown id is reported");
 
+  const skipRow = { ...row("Stable", "| x |", []), skip: "why", watch: ["f", "limited"] };
+  expect(checkRow(skipRow, feat("f", { status: "limited" }), date).length === 0, "a skip whose watched status holds is quiet");
+  expect(checkRow(skipRow, feat("f", { status: "newly", low_date: "2026-10-01" }), date).length === 1, "a skip whose watched status changed is reported");
+  const table = [{ ...row("Emerging", "| `shape()` | 2026-02-24 |", ["f"]), label: "`shape()`" }];
+  expect(checkHeadings("### `shape()` — Stability: Emerging", table).length === 0, "a heading that agrees is quiet");
+  expect(checkHeadings("### `shape()` — Stability: Stable", table).length === 1, "a heading that disagrees is reported");
+  expect(checkHeadings("### `nope()` — Stability: Stable", table).length === 1, "a heading with no row is reported");
+  expect(dueRows(table, "2027-02-23").length === 0 && dueRows(table, "2027-02-24").length === 1, "an Emerging row is due after 12 months");
+
   for (const f of failures) console.log(`FAIL  ${f}`);
-  console.log(failures.length ? "" : `pass  baseline-check: ${rows.length} rows annotated, tier and drift logic correct`);
+  // A warning, not a failure: a date passing must not break an unrelated push.
+  // The weekly workflow is what fails.
+  for (const r of dueRows(rows, new Date().toISOString().slice(0, 10))) {
+    console.log(`DUE   browser-profiles.md:${r.line} ${r.label.slice(0, 60)} has been Baseline for 12 months; promote it to Stable`);
+  }
+  if (!failures.length) console.log(`pass  baseline-check: ${rows.length} rows annotated, headings match the tables, drift logic correct`);
   process.exit(failures.length ? 1 : 0);
 }
 
@@ -193,7 +266,7 @@ async function main() {
   if (process.argv.includes("--self-test")) return selfTest();
   const { date } = parseArgs(process.argv.slice(2));
   const rows = parseRows(readFileSync(FILE, "utf8"));
-  const ids = [...new Set(rows.flatMap((r) => r.ids))];
+  const ids = [...new Set(rows.flatMap((r) => (r.watch ? [r.watch[0]] : r.ids)))];
   let features;
   try {
     features = await fetchAll(ids);
@@ -212,7 +285,7 @@ async function main() {
   }
 
   const skipped = rows.filter((r) => r.skip);
-  console.log(`\n${rows.length} rows, ${ids.length} feature ids checked as of ${date}; ${skipped.length} skipped by annotation.`);
+  console.log(`\n${rows.length} rows, ${ids.length} feature ids checked as of ${date}; ${skipped.length} skipped by annotation, ${skipped.filter((r) => r.watch).length} of them watched.`);
   for (const r of skipped) console.log(`  skipped line ${r.line}: ${r.label.slice(0, 50)} (${r.skip})`);
   console.log("\nNext crossings:");
   for (const [d, what] of upcoming(rows, features, date)) console.log(`  ${d}  ${what}`);

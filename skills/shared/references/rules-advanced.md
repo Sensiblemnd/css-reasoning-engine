@@ -8,15 +8,15 @@ Priority: MEDIUM — direct on `modern`/`evergreen`; capability `false` on `ente
 
 Register a custom property when any of these is true. Otherwise do not.
 
-- **It is interpolated** — named in a `transition`/`transition-property`, or assigned inside `@keyframes`. This is a correctness requirement, not a preference: an unregistered custom property has no type, so the browser cannot interpolate it and the transition silently degrades to a discrete jump at the halfway point. Nothing errors, nothing warns in devtools, and the declaration looks correct. A `transition: --x` with no matching `@property` is dead code.
+- **It is interpolated** — named in a `transition`/`transition-property`, or assigned inside `@keyframes`. This is a correctness requirement, not a preference: an unregistered custom property has no type, so the browser cannot interpolate it. A transition on one never starts and the value changes at once; in `@keyframes` it jumps at the halfway point. Nothing errors, nothing warns in devtools, and the declaration looks correct. A `transition: --x` with no matching `@property` is dead code.
 - **It is driven by a query and read by descendants** — a `--state`/`--density` value set by `@container` or `@media` and consumed further down the tree. Register with `inherits: true` so it reaches them, and register it so the crossings between query breakpoints can animate rather than snap.
-- **An invalid value must fall back rather than break** — a registered property with a bad value resolves to its `initial-value`; an unregistered one is invalid at computed-value time and poisons every declaration that reads it.
+- **An invalid value must fall back rather than break** — a registered property with a bad value falls back to its `initial-value` when `inherits: false`, or to the parent's value when `inherits: true`; an unregistered one is invalid at computed-value time and poisons every declaration that reads it.
 - **It must not inherit** — `inherits: false` is the only way to stop a custom property inheriting.
 
 Required within a registration:
 
 - `initial-value` for every `syntax` other than `*`. Omitting it makes the whole `@property` rule invalid, and it is dropped silently — the same failure mode as not registering at all.
-- `inherits` stated explicitly. It has no default worth relying on: pick `true` for values descendants read, `false` for values scoped to one element.
+- `inherits`, always. It has no default: leaving it out also drops the whole `@property` rule silently. Pick `true` for values descendants read, `false` for values scoped to one element.
 - Registrations live in the `tokens` layer, next to the custom properties they type.
 
 ```css
@@ -88,7 +88,7 @@ Priority: MEDIUM
 @layer components {
   @media (prefers-reduced-motion: no-preference) {
     .menu {
-      /* closed state = exit target; transition lives here so closing animates too */
+      /* closed state = exit target; transition lives here so closing animates where supported */
       opacity: 0;
       transition:
         opacity 200ms ease-out,
@@ -108,6 +108,7 @@ Priority: MEDIUM
 ```
 
 - Required: pair with `transition-behavior: allow-discrete` when transitioning `display` or `overlay`. Top-layer elements (`[popover]`, modal `<dialog>`) must transition **both** — without `overlay`, the element leaves the top layer instantly and the exit animation is clipped behind other content.
+- Entry animations work in every engine. **Exit animations do not.** Firefox can't transition `display`, and only Chromium supports `overlay`, so in other engines a closing popover or dialog disappears at once or loses its place in the top layer while it fades. Both are acceptable states and need no `@supports` guard, but never make anything wait for an exit: no `transitionend` listener that must fire, no cleanup that depends on it. Never replace the missing exit with a JS animation.
 - Required: put the transition on the base (closed) rule, not only the open-state rule. A transition declared only on `:popover-open`/`[open]` stops applying the moment the state is removed, so only the entry animates.
 - Placing the reduced-motion guard around the base rule, as above, means `no-preference` users get the fade and everyone else gets an instant toggle — the closed state is still `display: none` from the UA stylesheet, so `opacity: 0` never hides an open element.
 
@@ -160,19 +161,34 @@ Baseline newly available since 2026-10-27, when Firefox 159 became the last engi
 
 Priority: LOW — same gating as the parent section. MDN marks parts of `timeline-scope` as having varying support, so prefer animating a descendant of the element that names the timeline, which needs no `timeline-scope`, whenever the markup allows.
 
-A named `view-timeline` (`view-timeline-name` on the source element, referenced by `animation-timeline` on the animated element) is what connects an animated element to a scroller it does not itself live inside — e.g. a progress bar tracking an article. `timeline-scope` widens a name's visibility to ancestors that would otherwise be out of its scope.
+A named view timeline (`view-timeline-name` on the tracked element, referenced by `animation-timeline` on the animated element) connects an animated element to one it does not live inside, e.g. a progress bar tracking an article. By default only the tracked element and its descendants can see the name.
+
+- Required: when the animated element is outside the tracked element, declare `timeline-scope` on an ancestor that contains **both**. On the animated element itself it does nothing: the name never resolves and the animation has no timeline, with no error.
+- Required: set `animation-timeline` and `animation-range` after the `animation` shorthand, which resets both.
 
 ```css
 @supports (animation-timeline: view()) {
-  @layer components {
-    .scroller {
-      view-timeline-name: --story-scroll;
-    }
+  @media (prefers-reduced-motion: no-preference) {
+    @layer components {
+      .article-shell {
+        timeline-scope: --article; /* contains both the article and the progress bar */
+      }
 
-    .progress-bar {
-      timeline-scope: --story-scroll;
-      animation: grow linear both;
-      animation-timeline: --story-scroll;
+      .article {
+        view-timeline-name: --article;
+      }
+
+      .progress-bar {
+        animation: grow linear both;
+        animation-timeline: --article;
+        animation-range: contain; /* 0% at the article's start, 100% at its end, when it is taller than the viewport */
+      }
+
+      @keyframes grow {
+        from {
+          scale: 0 1;
+        }
+      }
     }
   }
 }
@@ -267,7 +283,7 @@ Unprefixed `mask` and `mask-image` are Baseline widely available.
 - Prefer `mask-image` over a gradient overlay element for fade-out edges (truncated text, scroll shadows): it needs no extra element and fades to whatever is behind the element.
 - Never fade out links or controls. A masked-out part is only painted invisible: anything in it stays focusable, clickable and read aloud while users can't see it. End the fade before the first interactive element, or move the controls out of the faded region. As with line clamping, the full content must stay reachable ("Read more", or the full text on the destination page).
 - `black`/`white`/`transparent` in a mask gradient are alpha/luminance stops, not design colors, so they are exempt from the token rule.
-- Masks clip `outline` and the hit area exactly like `clip-path`. The same never-on-interactive-elements rule applies.
+- Masks cut off `outline` like `clip-path` does, so the same never-on-interactive-elements rule applies. Unlike `clip-path`, a mask does **not** change the hit area: fully masked parts still take clicks, so an invisible region of a masked control or link stays clickable.
 
 ```css
 @layer components {
@@ -285,7 +301,7 @@ Not Baseline: Chromium only (Chrome/Edge 139+); Firefox and Safari have not ship
 
 - Required: pair it with `border-radius`. `corner-shape` reshapes the radius and does nothing without one.
 - Required: no `@supports` guard. The unsupported state is already correct, as with `prefers-reduced-transparency`. The plain rounded fallback must be an acceptable design on its own. Never let meaning depend on the shape (a ticket notch that signals "torn-off", a bevel that signals a state).
-- Prefer `corner-shape` over `clip-path` for non-round corners on anything with a border, shadow, or focus ring. Border, `outline`, `box-shadow`, background, and `overflow` all follow the corner shape, and the hit area stays the full box.
+- Prefer `corner-shape` over `clip-path` for non-round corners on anything with a border, shadow, or focus ring. Border, `outline`, `box-shadow`, background, and `overflow` all follow the corner shape. So does the hit area, as with plain `border-radius`: clicks in a cut-away corner miss the element.
 - Required: with `scoop`, `notch`, or `bevel`, content is not reshaped and still sits in the rectangular box, so padding must keep text clear of the cut-away corners.
 - Required: logical longhands (`corner-start-start-shape`, `corner-block-start-shape`) when corners differ, never the physical `corner-top-left-shape` family, for the same reason as logical `border-*-radius`.
 - `squircle` at the same radius looks visibly tighter than `round`. Tune the radius so both look right, rather than raising it only for the enhanced engine.
@@ -305,7 +321,7 @@ Never generate unless explicitly requested. Not Baseline: Chromium only (Chrome/
 
 It draws the border, background, and shadow along a basic shape instead of the box. The border is always rendered `solid` and `border-radius`/`corner-shape` are ignored while it is set. When requested, gate it with `@supports (border-shape: circle(50%))` and keep a complete `border-radius` (or `corner-shape`) design outside the guard.
 
-## View Transitions — Stability: Stable (same-document); Emerging (`:active-view-transition`); Experimental (cross-document)
+## View Transitions — Stability: Stable (same-document); Emerging (`:active-view-transition`, cross-document)
 
 Priority: MEDIUM
 
@@ -332,9 +348,23 @@ Rules:
 - Prefer `:active-view-transition` (matched on `:root`) to change page chrome only while a transition is in flight, instead of a JS-toggled class with the same lifetime.
 - Never make functionality depend on a transition finishing.
 
-### Cross-document view transitions — Stability: Experimental
+### Cross-document view transitions — Stability: Emerging
 
-`@view-transition { navigation: auto; }` is not yet Baseline — Firefox has not shipped it. Never generate unless explicitly requested. When requested, Required: the navigation must complete identically with the rule absent, since an engine that ignores `@view-transition` still has to navigate normally.
+Priority: LOW — direct on `modern`; unguarded progressive enhancement on `evergreen` (capability `optional*`); unavailable on `enterprise`/`legacy`.
+
+Baseline newly available since 2026-12-08, when Firefox 162 became the last engine to ship it. It applies to same-origin navigations between two pages that both opt in.
+
+- Required: no `@supports` guard. An engine without `@view-transition` drops the at-rule and navigates normally.
+- Required: the navigation must complete identically with the rule absent.
+- Required: put the opt-in inside `@media (prefers-reduced-motion: no-preference)`.
+
+```css
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+```
 
 ## Anchor Positioning — Stability: Emerging
 
@@ -342,7 +372,7 @@ Priority: MEDIUM — direct on `modern` (capability `true`); `@supports`-gated p
 
 Generate directly whenever the resolved profile's `anchor_positioning` capability is `true` or `optional`. This is no longer a "never generate unless asked" feature: it is the default technique for anchored overlays (tooltips, menus, popovers, comboboxes) on `modern`/`evergreen`, ahead of a JavaScript positioning library.
 
-Support arrived in pieces. `anchor-name`, `position-area` and `position-try-fallbacks` reached Baseline early in 2026; `position-anchor` was last, in September 2026 (Safari 27). Detect the last piece — `@supports (position-anchor: --a)` — because a guard written against `anchor-name` passes in engines from before September 2026 that cannot actually position the element, which is worse than no guard at all.
+Support arrived in pieces. `anchor-name`, `position-area` and `position-try-fallbacks` reached Baseline early in 2026; `position-anchor`, without which nothing is positioned, followed in September 2026 (Safari 27). Detect that piece — `@supports (position-anchor: --a)` — because a guard written against `anchor-name` passes in engines from before September 2026 that cannot actually position the element, which is worse than no guard at all.
 
 ```css
 @supports (position-anchor: --a) {
@@ -379,12 +409,12 @@ Rules:
 ```
 
 - Prefer `anchor()` to read an offset or size from the anchor element directly in a property value (`inset-block-start: anchor(self-end)`) only when `position-area` cannot already express the needed placement. Pair logical insets with the `self-start`/`self-end` keywords, which use the anchored element's own writing mode, so the placement mirrors in RTL. Avoid physical `anchor(left)`/`anchor(bottom)` on physical insets.
-- Prefer `position-visibility: anchors-visible` so the anchored element hides once its anchor scrolls out of view, instead of leaving a floating menu with no visible trigger. The CSSWG renamed it to `anchor-visible`, and Chrome 157 (2026-11-03) ships the new name and deprecates the plural. Keep writing `anchors-visible` until the singular ships in Firefox and Safari, which so far have only the plural. A reviewer must not flag the plural as an error.
+- Prefer `position-visibility: anchor-visible` so the anchored element hides once its anchor scrolls out of view, instead of leaving a floating menu with no visible trigger. The CSSWG renamed it from `anchors-visible`, and the singular now ships in every engine (Safari 27, Chrome 157, Firefox 162 on 2026-12-08). On `modern`, write the singular only. On `evergreen`, declare `anchors-visible` first and `anchor-visible` after it: an engine ignores the name it doesn't know. A reviewer must not flag that pair as a duplicate, or the plural as an error.
 - On `enterprise`/`legacy` (capability `false`): position overlays with popover default placement or a positioned container, not a JavaScript positioning library.
 
 ## Custom CSS Functions (@function) — Stability: Experimental
 
 Never generate unless explicitly requested. When requested:
 
-- Required: a comment at the use site stating that the project targets engines shipping `@function`. There is no valid `@supports` test for it — `result` is only a descriptor inside `@function`, not a property, so `@supports (result: …)` is always false, and `at-rule(@function)` is not Baseline.
+- Required: a comment at the use site stating that the project targets engines shipping `@function`. There is no valid `@supports` test for it — `result` is only a descriptor inside `@function`, not a property, so `@supports (result: …)` is always false, and `at-rule(@function)` is itself too new to test with (see [browser-profiles.md](browser-profiles.md)).
 - Required: a working non-function fallback value in the same rule.

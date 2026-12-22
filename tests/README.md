@@ -1,13 +1,22 @@
-# CSS rule linter
+# Tests
 
 A zero-dependency linter for the mechanically checkable subset of the rules in
 `skills/shared/references/`. It exists so the rules can be enforced, not just
 described, and so `docs/styles.css` cannot silently drift from the skills it
-advertises.
+advertises. Two more scripts check the rules themselves: `claims.mjs` tests
+what they say about CSS behavior in Chromium and Firefox, and `baseline-check.mjs`
+compares their browser-support data with webstatus.dev.
+
+| Question | Checked by | When |
+| -------- | ---------- | ---- |
+| Does our CSS follow the rules? | `lint.mjs` | every push |
+| Are the rules' behavior claims true? | `claims.mjs` | every push and weekly |
+| Do headings and support tables agree? | `baseline-check.mjs --self-test` | every push |
+| Is the support data current? | `baseline-check.mjs` | weekly |
 
 ```sh
-./tests/run.sh                    # self-test, then gate repo stylesheets and skill examples
-./tests/run.sh --fast             # self-test only
+./tests/run.sh                    # everything except the live support check
+./tests/run.sh --fast             # self-tests only: no browser, no network
 node tests/lint.mjs path/to.css   # lint arbitrary files
 node tests/lint.mjs skills/shared/references/*.md   # lint the css examples in Markdown
 node tests/lint.mjs --list-rules  # rule ids and the reference file each enforces
@@ -38,6 +47,7 @@ is the authoritative list; this table is prose around it.
 | `no-forced-color-adjust-none` | never disable forced-colors |
 | `no-outline-none` | never remove a focus indicator without replacing it; a `box-shadow`-only ring does not count (forced-colors mode removes it) |
 | `max-selector-depth` | no deep descendant chains |
+| `max-specificity` | selectors in the `components` layer stay at (0,2,0) or lower, with nesting, `:is()`/`:not()`/`:has()` arguments and `:where()` resolved; pseudo-elements don't count, and IDs are left to `no-id-selector` |
 | `unregistered-animated-property` | `@property` registration before a custom property is interpolated |
 | `no-layout-animation` | no transitioned/`@keyframes`-animated layout properties (`block-size`, `inset-*`, `margin`, …) |
 | `no-invalid-supports-guard` | no `@supports` test that is invalid or detects nothing (`at-rule()`, `style()`, `result:`, `anchor-name`, `selector(::-webkit-scrollbar)`) |
@@ -107,6 +117,40 @@ findings at the Markdown line.
 
 `fixtures/examples.md` self-tests the extraction and skip logic.
 
+## Behavior claims
+
+```sh
+node tests/claims.mjs                                # installed Chrome/Chromium and Firefox
+CHROME_PATH=/path/to/chrome node tests/claims.mjs    # a specific Chrome
+FIREFOX_PATH=/path/to/firefox node tests/claims.mjs  # a specific Firefox
+node tests/claims.mjs --self-test                    # wording check only, no browser
+```
+
+The linter checks that an example follows the rules, not that a rule is true.
+A `timeline-scope` example once passed every lint rule while doing nothing at
+all. `claims.mjs` runs factual statements such as "`transform: none` doesn't
+capture fixed descendants" in headless Chromium and Firefox.
+
+Each claim names the file it backs and quotes its wording, so editing that
+sentence fails the suite until someone re-reads the claim. A claim can also
+name an `example`, which is pulled from the Markdown file itself, so the
+published example is what runs.
+
+- **Add a claim** whenever a rule states how CSS behaves in a way that a wrong
+  guess would get wrong: what a property creates, clips, resets or beats.
+- **A feature one browser lacks** gets `needs: "<CSS.supports() condition>"`.
+  That browser skips the claim and prints a `note`. A claim that no browser
+  could run is a failure.
+- **A rule that describes a difference between browsers** (popover exits animate
+  only in Chromium) asserts the difference, so it fails when the other browser
+  catches up and the rule needs an update.
+- A missing browser prints `SKIP`. CI sets `REQUIRE_BROWSER=1`, which turns that
+  into a failure for either browser.
+- A pass says nothing about Safari, about phones, or about forced-colors mode,
+  which the script can't switch on.
+- Don't read a transition on `::details-content` with `getComputedStyle()`.
+  Firefox reports the end value while the transition is still running.
+
 ## Benchmarks (not run by the suite)
 
 `benchmarks/` holds fixtures that test the **skills** rather than the linter —
@@ -116,8 +160,8 @@ judgment the mechanical rules cannot check. Nothing in it runs automatically;
 `benchmarks/product-card.css` is the LogRocket refactor benchmark: one card with
 seven planted pitfalls where the safe refactor is to *not* make the obvious
 change. It is also the clearest illustration of why a clean lint run is a floor
-— the linter reports 32 findings on it, and acting on the three `no-important`
-ones breaks the file.
+— the linter reports 32 findings on it, and removing all three
+`!important`s it flags changes which hover shadow renders.
 
 ## Directives
 
@@ -173,10 +217,22 @@ against the live webstatus.dev API and reports:
 It ends with the next eight date-driven crossings. It reports; it never edits
 the file, because the prose and exceptions stay hand-written. Each row names its
 feature ids in an invisible comment (`<!-- ws: dir-pseudo -->`), or opts out
-with a reason (`<!-- ws-skip: grouped with the non-Baseline shorthand -->`).
-The offline self-test fails on any unannotated row, so new rows can't skip the
-check. It is zero-dependency (Node 18+ `fetch`) and stays out of CI because it
-needs the network.
+with a reason and the status that justifies it
+(`<!-- ws-skip: tiered on rendering only; watch display-contents=limited -->`).
+The check reports when that status changes, so a skipped row can't go stale
+unseen. Use `watch none` only when webstatus.dev has no such feature.
+
+It needs the network, so `run.sh` leaves it out. The
+[weekly workflow](../.github/workflows/scheduled.yml) runs it, and a failed run
+is the reminder to update the tables. It is zero-dependency (Node 18+ `fetch`).
+
+The offline `--self-test`, which `run.sh` does run, fails when:
+
+- a row has no annotation, or skips without a `watch`
+- a `Stability: <tier>` heading in a `rules-*.md` file disagrees with the
+  tables, or matches no row (add the row, or an entry in `HEADING_ALIASES`)
+
+It also prints a `DUE` warning when an Emerging row passes its 12-month date.
 
 ## Possible additions
 
@@ -184,6 +240,5 @@ needs the network.
   that exceed the resolved profile. The ids in `browser-profiles.md` now map
   rows to webstatus.dev, but the linter would also need a CSS-feature → id
   table, so it is still open.
-- **Computed checks.** Selector specificity ≤ (0,2,0), magic-number detection,
-  WCAG AA contrast math on token pairs. Higher value, higher false-positive risk.
+- **Computed checks.** Magic-number detection, WCAG AA contrast math on token pairs. Higher value, higher false-positive risk.
 - **A stylelint config export**, for editor squiggles, once the rule set settles.

@@ -80,7 +80,7 @@ Animation:
 - Effect is driven by scroll position (progress bar, reveal-on-scroll, parallax)? → Scroll-driven animation (`animation-timeline`), which is Emerging: direct on `modern`, guarded with `@supports (animation-timeline: view())` on `evergreen`, not built on `enterprise`/`legacy`. On every profile, the unenhanced state is the *finished* state, never the starting one (see [rules-advanced.md](../shared/references/rules-advanced.md) Scroll-Driven Animations).
 
 Scoping:
-- Donut scope or a scoping-proximity conflict (nesting cannot express either)? → `@scope`: direct on `modern`, unguarded progressive enhancement on `evergreen` (never `@supports at-rule()` — not Baseline), unavailable on `enterprise`/`legacy` (see [rules-architecture.md](../shared/references/rules-architecture.md) @scope).
+- Donut scope or a scoping-proximity conflict (nesting cannot express either)? → `@scope`: direct on `modern`, unguarded progressive enhancement on `evergreen` (never `@supports at-rule()` — newer than `@scope` itself), unavailable on `enterprise`/`legacy` (see [rules-architecture.md](../shared/references/rules-architecture.md) @scope).
 - Otherwise? → Single component class + nesting (max depth 3).
 
 Overlays:
@@ -192,7 +192,7 @@ Typography & Color:
 
 Accessibility:
 - [ ] `:focus-visible` styles present; no removed focus indicators; a `box-shadow` ring keeps a transparent `outline` under it; sticky bars offset with `scroll-padding`
-- [ ] No `clip-path`/`mask` on focusable or interactive elements (it cuts off the focus ring and shrinks the hit area)
+- [ ] No `clip-path`/`mask` on focusable or interactive elements (both cut off the focus ring; `clip-path` also shrinks the hit area, and `mask` leaves hidden parts clickable)
 - [ ] Hover-only effects inside `@media (hover: hover)`; targets ≥ 24×24 CSS px
 - [ ] Animations guarded by `prefers-reduced-motion`; parallax/scroll-linked zoom removed entirely under `reduce`, not slowed
 - [ ] No animation flashes more than 3 times per second
@@ -204,7 +204,7 @@ Accessibility:
 
 Performance:
 - [ ] Animations limited to `transform` / `opacity`
-- [ ] Elements getting `transform`/`filter`/`will-change: transform` checked for `position: fixed` descendants (new containing block would break them)
+- [ ] Elements getting `transform`/`filter`/`will-change: transform` or layout/paint containment checked for `position: fixed` descendants (new containing block would break them)
 - [ ] No expensive selectors (universal descendant, deep chains, unanchored `:has()`)
 - [ ] `contain` / `content-visibility` applied to independent, off-screen-heavy regions
 - [ ] `scrollbar-gutter: stable` applied where content toggles between scrollable and non-scrollable
